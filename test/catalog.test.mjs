@@ -75,9 +75,10 @@ test('camiseta exige tamanho do catálogo (P, M, G)', () => {
   assert.equal(lineItemName(ok.lineItems[0]), 'Camiseta ISOTOPXS (tamanho G)');
 });
 
-test('CD está fora de venda: o servidor recusa mesmo se o carrinho mandar', () => {
-  assert.equal(getProduct('cd'), null);
-  const { lineItems, errors } = priceCartItems([{ id: 'cd', qty: 1 }]);
-  assert.equal(lineItems.length, 0);
-  assert.equal(errors.length, 1);
+test('CD está à venda por R$ 35 e ignora tamanho', () => {
+  const { lineItems, subtotalCents, errors } = priceCartItems([{ id: 'cd', qty: 1, size: 'M' }]);
+  assert.deepEqual(errors, []);
+  assert.equal(subtotalCents, 3500);
+  assert.equal(lineItems[0].size, null);
+  assert.equal(lineItemName(lineItems[0]), getProduct('cd').name);
 });

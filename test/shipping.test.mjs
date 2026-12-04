@@ -77,13 +77,13 @@ test('com MELHOR_ENVIO_TOKEN, cota no Melhor Envio, filtra serviços e soma o pr
     delete process.env.MELHOR_ENVIO_SERVICES;
   });
 
-  const cd = { id: 'cd', price_cents: 3500, weight_g: 100, dims_cm: { length: 14, width: 12, height: 1 } };
-  const options = await quote({ originCep: '91910-001', destinationCep: '01310-100', weightG: 200, items: [{ product: cd, qty: 2 }] });
+  const produto = { id: 'outro', price_cents: 3500, weight_g: 100, dims_cm: { length: 14, width: 12, height: 1 } };
+  const options = await quote({ originCep: '91910-001', destinationCep: '01310-100', weightG: 200, items: [{ product: produto, qty: 2 }] });
 
   assert.equal(sent.url, 'https://melhorenvio.com.br/api/v2/me/shipment/calculate');
   assert.equal(sent.init.headers.Authorization, 'Bearer token-de-teste');
   assert.deepEqual(sent.body.from, { postal_code: '91910001' });
-  assert.deepEqual(sent.body.products[0], { id: 'cd', width: 12, height: 1, length: 14, weight: 0.1, insurance_value: 35, quantity: 2 });
+  assert.deepEqual(sent.body.products[0], { id: 'outro', width: 12, height: 1, length: 14, weight: 0.1, insurance_value: 35, quantity: 2 });
   assert.deepEqual(withoutPickup(options), [
     { id: 'me_34', carrier: 'loggi', service: 'Loggi Ponto', label: 'Loggi Ponto', price_cents: 1970, eta_business_days: 8 },
     { id: 'me_1', carrier: 'correios', service: 'PAC', label: 'Correios PAC', price_cents: 2217, eta_business_days: 7 },
@@ -113,14 +113,17 @@ test('retirada em Porto Alegre sempre aparece por último, grátis e com o conta
   assert.equal(isPickup('me_1'), false);
 });
 
-test('pedido enviado com camiseta paga R$ 10 de taxa de serviço, uma vez por pedido; retirada não paga', async () => {
+test('pedido enviado com camiseta ou CD paga R$ 10 de taxa de serviço, uma vez por pedido; retirada não paga', async () => {
   const camiseta = { id: 'camiseta', price_cents: 7000, weight_g: 200 };
+  const cd = { id: 'cd', price_cents: 3500, weight_g: 100 };
   const params = (items) => ({ originCep: '91910001', destinationCep: '01310100', weightG: 400, items });
   const semTaxa = await quote(params([{ product: { id: 'outro', price_cents: 100, weight_g: 400 }, qty: 1 }]));
   const umaCamiseta = await quote(params([{ product: camiseta, qty: 1 }]));
   const duasCamisetas = await quote(params([{ product: camiseta, qty: 1, size: 'P' }, { product: camiseta, qty: 1, size: 'M' }]));
+  const umCd = await quote(params([{ product: cd, qty: 1 }]));
+  const camisetaECd = await quote(params([{ product: camiseta, qty: 1, size: 'M' }, { product: cd, qty: 1 }]));
 
-  for (const options of [umaCamiseta, duasCamisetas]) {
+  for (const options of [umaCamiseta, duasCamisetas, umCd, camisetaECd]) {
     withoutPickup(options).forEach((opt, i) => {
       assert.equal(opt.service_fee_cents, 1000);
       assert.equal(opt.price_cents, withoutPickup(semTaxa)[i].price_cents + 1000);

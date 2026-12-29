@@ -56,7 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Chave do carrinho: "id" ou "id:tamanho" (ex.: "camiseta:M"). Entrada sem tamanho válido de um
   // produto que exige tamanho (carrinho antigo salvo no navegador) é ignorada.
-  function cartEntries() {
+  function knownEntries() {
     return Object.entries(cart)
       .map(([key, qty]) => {
         const [id, size = null] = key.split(':');
@@ -64,6 +64,16 @@ document.addEventListener('DOMContentLoaded', () => {
       })
       .filter((e) => e.product && e.qty > 0
         && (Array.isArray(e.product.sizes) ? e.product.sizes.includes(e.size) : !e.size));
+  }
+
+  // Só "esgotado ou não": a quantidade em estoque não chega ao navegador.
+  function isSoldOut(product, size) {
+    return Boolean(product.sold_out || (product.sold_out_sizes || []).includes(size));
+  }
+
+  // O que dá pra comprar. Item que esgotou aparece no carrinho riscado, mas não entra na conta.
+  function cartEntries() {
+    return knownEntries().filter((e) => !isSoldOut(e.product, e.size));
   }
 
   function entryName(e) {
@@ -147,7 +157,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function renderProducts() {
-    shopGrid.innerHTML = '';
+    shopGrid.innerHTML = products.length ? '' : '<p>Nada à venda agora. Volta logo.</p>';
     products.forEach((product) => {
       const card = document.createElement('div');
       card.className = 'card';
@@ -162,25 +172,32 @@ document.addEventListener('DOMContentLoaded', () => {
         <fieldset class="size-picker">
           <legend>Tamanho</legend>
           <div class="size-picker__options">
-            ${product.sizes.map((s) => `<label class="size-chip"><input type="radio" name="size-${escapeHtml(product.id)}" value="${escapeHtml(s)}"><span>${escapeHtml(s)}</span></label>`).join('')}
+            ${product.sizes.map((s) => {
+              const out = isSoldOut(product, s);
+              return `<label class="size-chip${out ? ' size-chip--out' : ''}"${out ? ' title="Esgotado"' : ''}><input type="radio" name="size-${escapeHtml(product.id)}" value="${escapeHtml(s)}"${out ? ` disabled aria-label="${escapeHtml(s)}, esgotado"` : ''}><span>${escapeHtml(s)}</span></label>`;
+            }).join('')}
           </div>
           ${product.size_chart ? '<button type="button" class="size-chart-link">Tabela de medidas</button>' : ''}
         </fieldset>
         <p class="size-msg" role="status"></p>` : ''}
-        <button type="button" class="btn btn--outline cart-add" style="margin-top:14px;"><span>Adicionar ao carrinho</span></button>
+        ${product.sold_out
+          ? '<p class="sold-out">Esgotado</p>'
+          : '<button type="button" class="btn btn--outline cart-add" style="margin-top:14px;"><span>Adicionar ao carrinho</span></button>'}
       `;
+      shopGrid.appendChild(card);
       const chartBtn = card.querySelector('.size-chart-link');
       if (chartBtn) chartBtn.addEventListener('click', () => openSizeChart(product));
       const sizeMsg = card.querySelector('.size-msg');
       card.querySelectorAll('.size-chip input').forEach((input) => input.addEventListener('change', () => { sizeMsg.textContent = ''; }));
       const addBtn = card.querySelector('.cart-add');
+      if (!addBtn) return; // esgotado
       addBtn.addEventListener('click', () => {
         let key = product.id;
         if (Array.isArray(product.sizes)) {
           const picked = card.querySelector('.size-chip input:checked');
           if (!picked) {
             sizeMsg.textContent = 'Escolhe o tamanho antes.';
-            card.querySelector('.size-chip input').focus();
+            card.querySelector('.size-chip input:not(:disabled)').focus();
             return;
           }
           key = `${product.id}:${picked.value}`;
@@ -191,12 +208,11 @@ document.addEventListener('DOMContentLoaded', () => {
         clearTimeout(addBtn.resetTimer);
         addBtn.resetTimer = setTimeout(() => { label.textContent = 'Adicionar ao carrinho'; }, 1400);
       });
-      shopGrid.appendChild(card);
     });
   }
 
   function renderCart() {
-    const entries = cartEntries();
+    const entries = knownEntries();
     cartItemsEl.innerHTML = '';
     cartEmptyEl.hidden = entries.length > 0;
     cartItemsEl.hidden = entries.length === 0;
@@ -205,6 +221,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const { key, product, qty } = entry;
       const row = document.createElement('div');
       row.className = 'cart-row';
+      if (isSoldOut(product, entry.size)) {
+        row.classList.add('cart-row--out');
+        row.innerHTML = `
+          <span class="cart-row__name">${escapeHtml(entryName(entry))}</span>
+          <span class="cart-row__out">Esgotou</span>
+          <button type="button" class="cart-row__remove" aria-label="Remover item">×</button>`;
+        row.querySelector('.cart-row__remove').addEventListener('click', () => setQty(key, 0));
+        cartItemsEl.appendChild(row);
+        return;
+      }
       row.innerHTML = `
         <span class="cart-row__name">${escapeHtml(entryName(entry))}</span>
         <span class="cart-row__qty">
@@ -250,7 +276,7 @@ document.addEventListener('DOMContentLoaded', () => {
       dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); }); // clique no fundo
       document.body.appendChild(dialog);
     }
-    const fmt = (n) => String(n).replace('.', ',');
+    const fmt = (n) => (n === null || n === undefined ? '–' : String(n).replace('.', ','));
     dialog.setAttribute('aria-labelledby', 'size-chart-title');
     dialog.innerHTML = `
       <div class="size-chart__inner">
@@ -304,6 +330,27 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // O servidor recusou porque a página está com catálogo velho (preço mudou, esgotou, saiu de venda).
+  const STALE_MESSAGES = {
+    cart_invalid: 'Um item do carrinho saiu de venda. Atualizamos o carrinho: confere e calcula o frete de novo.',
+  };
+
+  async function refreshCatalog(code, message) {
+    try {
+      products = await window.isotopxsLoadCatalog({ fresh: true });
+    } catch {
+      // sem catálogo novo, fica o que já estava na tela
+    }
+    renderProducts();
+    invalidateShipping('', code);
+    renderCart();
+    window.dispatchEvent(new Event('isotopxs:cart-changed')); // o carrinho do topo também muda
+    const text = STALE_MESSAGES[code] || (code === 'out_of_stock' ? `${message} Atualizamos o carrinho: calcula o frete de novo pra seguir.` : message);
+    shippingMsgEl.textContent = text;
+    checkoutMsgEl.textContent = text;
+    if (window.posthog) window.posthog.capture('checkout_blocked', { reason: code });
+  }
+
   async function quoteShipping() {
     const cep = (cepInput.value || '').replace(/\D/g, '');
     if (cep.length !== 8) {
@@ -327,6 +374,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }),
       });
       const data = await res.json();
+      if (!res.ok && data.code && window.isotopxsLoadCatalog) {
+        await refreshCatalog(data.code, data.error);
+        return;
+      }
       if (!res.ok) throw new Error(data.error || 'Falha ao calcular frete');
 
       lastQuotedCep = cep;
@@ -391,9 +442,15 @@ document.addEventListener('DOMContentLoaded', () => {
           items: cartPayload(),
           shipping: { destinationCep: lastQuotedCep, optionId: selectedShipping.id },
           buyer,
+          expected_total_cents: cartSubtotalCents() + selectedShipping.price_cents, // o total que está na tela
         }),
       });
       const data = await res.json();
+      if (!res.ok && data.code && window.isotopxsLoadCatalog) {
+        submitting = false;
+        await refreshCatalog(data.code, data.error);
+        return;
+      }
       if (!res.ok) throw new Error(data.error || 'Falha ao iniciar pagamento');
 
       localStorage.setItem('isotopxs:last-order', data.order_id);
@@ -471,10 +528,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (checkoutMsgEl.textContent.startsWith('Faltou')) checkoutMsgEl.textContent = '';
   });
 
-  fetch('data/products.json')
-    .then((res) => res.json())
-    .then((data) => {
-      products = data.products.filter((p) => p.active !== false);
+  // cart-widget.js carrega antes e traz o carregador. A alternativa cobre só a troca de versão do
+  // site com a página abrindo no meio (cart-widget.js antigo + este arquivo novo).
+  const loadCatalog = window.isotopxsLoadCatalog
+    || (() => fetch('data/products.json').then((res) => res.json()).then((data) => data.products.filter((p) => p.active !== false)));
+
+  loadCatalog()
+    .then((list) => {
+      products = list;
       renderProducts();
       renderCart();
     })

@@ -25,21 +25,45 @@
     return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   }
 
-  // Catálogo só é buscado se tiver algo no carrinho — páginas sem carrinho não pagam esse fetch.
+  // Catálogo editado no painel, vindo da function `catalog`. Se ela falhar ou demorar, cai pro
+  // data/products.json (pode estar desatualizado, mas a loja segue de pé — preço e estoque são
+  // conferidos de novo no servidor antes do pagamento).
+  async function fetchCatalog(url) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.products)) throw new Error(`catálogo respondeu ${res.status}`);
+      return data.products.filter((p) => p.active !== false);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // Uma busca só por página, dividida com loja.js e home-merch.js — e nenhuma em página sem carrinho.
+  // fresh: true pula o cache da CDN (usado quando o servidor avisa que o preço ou o estoque mudou).
   let products = null;
   let loadingProducts = null;
-  function loadProducts() {
-    if (!loadingProducts) {
-      loadingProducts = fetch('data/products.json')
-        .then((res) => res.json())
-        .then((data) => { products = data.products.filter((p) => p.active !== false); })
-        .catch(() => { loadingProducts = null; });
+  function loadCatalog({ fresh = false } = {}) {
+    if (!loadingProducts || fresh) {
+      loadingProducts = fetchCatalog(`/.netlify/functions/catalog${fresh ? `?t=${Date.now()}` : ''}`)
+        .catch((err) => {
+          console.warn('Catálogo indisponível, usando a cópia estática:', err);
+          return fetchCatalog('data/products.json');
+        })
+        .then((list) => {
+          products = list;
+          return list;
+        });
+      loadingProducts.catch(() => { loadingProducts = null; }); // deixa tentar de novo
     }
     return loadingProducts;
   }
+  window.isotopxsLoadCatalog = loadCatalog;
 
   // Chave "id" ou "id:tamanho" (mesmo formato de loja.js). Ignora o que não existe mais no
-  // catálogo ou não tem tamanho válido (carrinho antigo salvo no navegador).
+  // catálogo, esgotou ou não tem tamanho válido (carrinho antigo salvo no navegador).
   function entries(cart) {
     return Object.entries(cart)
       .map(([key, qty]) => {
@@ -47,7 +71,8 @@
         return { product: (products || []).find((p) => p.id === id), size, qty: Number(qty) || 0 };
       })
       .filter((e) => e.product && e.qty > 0
-        && (Array.isArray(e.product.sizes) ? e.product.sizes.includes(e.size) : !e.size));
+        && (Array.isArray(e.product.sizes) ? e.product.sizes.includes(e.size) : !e.size)
+        && !e.product.sold_out && !(e.product.sold_out_sizes || []).includes(e.size));
   }
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -98,7 +123,7 @@
 
     async function render() {
       const cart = readCart();
-      if (Object.keys(cart).length && !products) await loadProducts();
+      if (Object.keys(cart).length && !products) await loadCatalog().catch(() => {});
       const list = entries(cart);
       const count = list.reduce((sum, e) => sum + e.qty, 0);
       const subtotal = list.reduce((sum, e) => sum + e.product.price_cents * e.qty, 0);

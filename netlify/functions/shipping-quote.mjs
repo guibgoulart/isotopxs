@@ -3,10 +3,11 @@
 // recebe esse contexto injetado, nem em produção).
 import catalogPkg from './lib/catalog.js';
 import shippingPkg from './lib/shipping.js';
+import { loadCatalog } from './lib/catalog-store.mjs';
 import { captureError, withErrorReporting } from './lib/sentry.mjs';
 import { posthog, flushPostHog } from './lib/posthog.mjs';
 
-const { priceCartItems } = catalogPkg;
+const { priceCartItems, cartProblem } = catalogPkg;
 const shipping = shippingPkg;
 
 function json(body, status = 200) {
@@ -35,10 +36,10 @@ export default withErrorReporting(async (req) => {
     return json({ error: 'JSON inválido' }, 400);
   }
 
-  const { lineItems, subtotalCents, totalWeightG, errors } = priceCartItems(payload.items);
-  if (errors.length || lineItems.length === 0) {
-    return json({ error: 'Carrinho inválido', details: errors }, 400);
-  }
+  const cart = priceCartItems(payload.items, (await loadCatalog()).products);
+  const problem = cartProblem(cart);
+  if (problem) return json(problem.body, problem.status);
+  const { lineItems, subtotalCents, totalWeightG } = cart;
 
   if (!shipping.isValidCep(payload.destinationCep)) {
     return json({ error: 'CEP de destino inválido (esperado 8 dígitos)' }, 400);

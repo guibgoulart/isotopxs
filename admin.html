@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<title>Pedidos · ISOTOPXS</title>
+<title>Painel · ISOTOPXS</title>
 <link rel="icon" href="assets/img/favicon.png">
 <link rel="stylesheet" href="assets/css/main.css">
 <link rel="stylesheet" href="assets/css/admin.css">
@@ -22,7 +22,10 @@
 
 <header class="admin-bar">
   <span class="admin-bar__word">ISOTOPXS</span>
-  <span class="admin-bar__title">Pedidos</span>
+  <nav id="admin-tabs" class="admin-tabs" aria-label="Painel" hidden>
+    <a href="#pedidos">Pedidos</a>
+    <a href="#produtos">Produtos</a>
+  </nav>
   <button type="button" id="logout-btn" class="admin-link" hidden>Sair</button>
 </header>
 
@@ -54,10 +57,12 @@
       </div>
 
       <div id="detail-view" hidden></div>
+      <div id="products-view" hidden></div>
     </div>
   </section>
 </main>
 
+<script src="assets/js/admin-products.js"></script>
 <script src="assets/js/admin.js"></script>
 </body>
 </html>

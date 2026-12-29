@@ -7,6 +7,7 @@ import { getOrder, listOrders, updateOrder } from './lib/orders-store.mjs';
 import { isAdmin } from './lib/admin-auth.mjs';
 import { buildAdminPatch, shipmentCreatedEvent } from './lib/order-admin.mjs';
 import { notifyOrderShipped, shouldSendShippedEmail } from './lib/notify.mjs';
+import { settleOrderStock } from './lib/stock.mjs';
 import { emailConfigured } from './lib/email.mjs';
 import { parseWhatsAppRecipients } from './lib/whatsapp.mjs';
 import { withErrorReporting } from './lib/sentry.mjs';
@@ -55,7 +56,9 @@ export default withErrorReporting(async (req) => {
   const { patch, errors } = buildAdminPatch(before, body);
   if (errors.length) return json({ error: errors.join('; ') }, 400);
 
-  let order = await updateOrder(before.id, patch);
+  // Marcar como pago/enviado na mão também baixa o estoque; cancelar devolve as peças.
+  const settled = await settleOrderStock(before, await updateOrder(before.id, patch));
+  let { order } = settled;
   let notifications = {};
 
   if (shouldSendShippedEmail(order)) {
@@ -75,5 +78,5 @@ export default withErrorReporting(async (req) => {
     order = await updateOrder(order.id, { shipment_captured_at: new Date().toISOString() });
   }
 
-  return json({ order, notifications });
+  return json({ order, notifications, stock_action: settled.action });
 }, 'admin-orders');

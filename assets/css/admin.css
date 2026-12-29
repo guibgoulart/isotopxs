@@ -1,4 +1,4 @@
-/* ISOTOPXS — painel de pedidos (admin.html). Reaproveita tokens e fontes do main.css; aqui fica só
+/* ISOTOPXS — painel da banda (admin.html). Reaproveita tokens e fontes do main.css; aqui fica só
    o que é de ferramenta: lista, filtros, detalhe e formulário. Pensado pra usar no celular também. */
 
 /* granulado e scanlines do site atrapalham leitura numa ferramenta de trabalho */
@@ -13,7 +13,13 @@ body.admin{ background: var(--white); }
   border-bottom: 3px solid var(--red);
 }
 .admin-bar__word{ font-family: var(--f-display); font-weight:900; letter-spacing:2px; color: var(--red); }
-.admin-bar__title{ font-family: var(--f-label); font-size:20px; letter-spacing:1.5px; text-transform:uppercase; }
+.admin-tabs{ display:flex; gap:18px; }
+.admin-tabs a{
+  font-family: var(--f-label); font-size:20px; letter-spacing:1.5px; text-transform:uppercase;
+  color: var(--white); text-decoration:none; padding:4px 0; border-bottom:3px solid transparent;
+}
+.admin-tabs a:hover, .admin-tabs a:focus-visible{ border-color: var(--white); outline:none; }
+.admin-tabs a[aria-current="page"]{ border-color: var(--red); }
 .admin-bar .admin-link{ margin-left:auto; }
 
 .admin-link{
@@ -138,3 +144,66 @@ body.admin .section--white p{ color: var(--black); }
 
 .detail-log{ font-size:13px; opacity:.7; margin-top:14px; }
 .detail-log p{ margin:0 0 2px; }
+
+/* ---------- produtos e estoque ---------- */
+.admin-toolbar .btn{ display:inline-flex; }
+.product-row{ display:flex; align-items:center; gap:10px; border-bottom:1px solid rgba(6,6,6,.14); }
+.product-row__move{ display:flex; flex-direction:column; }
+.product-row__move button{ background:none; border:none; cursor:pointer; color:inherit; font-size:13px; line-height:1; padding:8px; }
+.product-row__move button:disabled{ opacity:.2; cursor:default; }
+.product-row__move button:not(:disabled):hover, .product-row__move button:focus-visible{ color: var(--red-dk); outline:none; background: rgba(6,6,6,.06); }
+.product-row__link{
+  flex:1; min-width:0; display:grid; align-items:center; gap:14px; padding:12px 6px;
+  grid-template-columns: 64px minmax(0,1.4fr) minmax(0,1fr) 120px; color:inherit; text-decoration:none;
+}
+.product-row__link:hover, .product-row__link:focus-visible{ background: rgba(6,6,6,.05); outline:none; }
+.product-row__name{ display:flex; flex-direction:column; min-width:0; }
+.product-row__name strong{ font-weight:400; overflow-wrap:anywhere; }
+.product-row__name small{ font-size:14px; opacity:.7; }
+.product-row__link .badge{ justify-self:end; }
+.product-thumb{ width:64px; height:64px; background:#000; display:block; }
+.product-thumb--empty{
+  display:flex; align-items:center; justify-content:center; overflow:hidden; color: var(--white);
+  font-family: var(--f-label); font-size:13px; letter-spacing:1px; text-align:center; text-transform:uppercase;
+}
+.product-row__stock{ display:flex; flex-wrap:wrap; gap:6px; }
+.stock-pill{ border:2px solid rgba(6,6,6,.25); padding:2px 8px; font-family: var(--f-label); font-size:16px; letter-spacing:1px; }
+.stock-pill--zero{ border-color: var(--red-dk); color: var(--red-dk); }
+.stock-off{ font-size:13px; opacity:.65; }
+
+.product-edit{ display:grid; gap:18px; max-width:860px; }
+.admin-form .admin-check{ flex-direction:row; align-items:center; gap:10px; font-size:16px; cursor:pointer; }
+.admin-form .admin-check input{ width:20px; height:20px; flex:none; accent-color: var(--red); }
+.admin-form fieldset{ border:0; border-top:1px solid rgba(6,6,6,.12); padding:16px 0 0; margin:0; min-width:0; }
+.admin-form legend{ font-family: var(--f-label); font-size:18px; letter-spacing:1px; text-transform:uppercase; padding:0 10px 0 0; }
+.stock-grid{ display:grid; grid-template-columns: repeat(auto-fill, minmax(96px,1fr)); gap:12px; }
+.pack-grid{ display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:12px; align-items:end; }
+.photo-edit{ display:flex; gap:16px; align-items:flex-start; }
+.photo-edit > .admin-form{ flex:1; min-width:0; }
+#photo-preview .product-thumb{ width:120px; height:120px; }
+.chart-scroll{ overflow-x:auto; }
+.chart-table{ border-collapse:collapse; width:100%; }
+.chart-table th{ font-family: var(--f-label); font-weight:400; font-size:15px; letter-spacing:1px; text-align:left; padding:4px 10px 4px 0; opacity:1; }
+.chart-table td{ padding:4px 6px 4px 0; }
+.chart-table input{ min-width:64px; }
+.admin-link--danger{ color: var(--red-dk); margin-right:18px; }
+.stock-log{ list-style:none; margin:10px 0 0; padding:0; font-size:14px; }
+.stock-log li{ display:grid; grid-template-columns: 96px minmax(0,1fr) auto; gap:10px; padding:7px 0; border-bottom:1px solid rgba(6,6,6,.1); }
+.stock-log__date{ opacity:.65; font-size:13px; }
+.stock-log__delta{ font-family: var(--f-label); font-size:16px; white-space:nowrap; }
+.stock-log__short{ color: var(--red-dk); }
+
+@media (max-width:760px){
+  .product-row__link{ grid-template-columns: 56px minmax(0,1fr) auto; }
+  .product-row__link .product-thumb{ width:56px; height:56px; }
+  .product-row__stock{ grid-column: 2 / -1; grid-row:2; }
+  .pack-grid{ grid-template-columns: 1fr 1fr; }
+  .admin-tabs{ gap:12px; }
+  .admin-tabs a{ font-size:18px; }
+}
+@media (max-width:460px){
+  .admin-bar__word{ display:none; }
+  .photo-edit{ flex-direction:column; }
+  .stock-log li{ grid-template-columns: minmax(0,1fr) auto; }
+  .stock-log__date{ grid-column: 1 / -1; }
+}

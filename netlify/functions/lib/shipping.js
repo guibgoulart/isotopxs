@@ -36,16 +36,16 @@ const PICKUP_OPTION = {
   note: `Retirada grátis. Também dá pra combinar entrega por Uber Flash. Depois de pagar, um botão abre o WhatsApp do Deo (${PICKUP_PHONE}) com o pedido já escrito pra combinar dia e lugar.`,
 };
 
-// Taxa de serviço: R$ 10 por pedido enviado que tem camiseta ou CD.
+// Taxa de serviço: R$ 10 por pedido enviado que tem algum produto com `service_fee: true` no catálogo
+// (marcado no painel, em "Cobra taxa de serviço").
 // Uma vez por pedido, não por item. Retirada não paga. Entra somada no price_cents da opção de
 // frete, então o total da loja, o pedido salvo e a cobrança do Mercado Pago batem sem mais nada;
 // service_fee_cents fica na opção pra tela mostrar quanto do valor é taxa.
 const SERVICE_FEE_CENTS = 1000;
-const SERVICE_FEE_PRODUCT_IDS = new Set(['camiseta', 'cd']);
 
 function serviceFeeCents(items) {
   const hasFeeItem = (Array.isArray(items) ? items : []).some(
-    (it) => it && it.product && SERVICE_FEE_PRODUCT_IDS.has(it.product.id) && Number(it.qty) > 0
+    (it) => it && it.product && it.product.service_fee === true && Number(it.qty) > 0
   );
   return hasFeeItem ? SERVICE_FEE_CENTS : 0;
 }

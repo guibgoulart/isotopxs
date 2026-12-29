@@ -1,5 +1,5 @@
 {
-  "_readme": "Catálogo servidor da loja. O front-end (loja.html) só lê nome/preço/imagem daqui para exibir; o preço usado no checkout é SEMPRE recalculado a partir deste arquivo dentro das Netlify Functions — o cliente nunca manda preço, só id + quantidade. price_cents está em centavos de BRL para evitar erro de ponto flutuante.",
+  "_readme": "SEMENTE do catálogo. Produtos, preços e estoque se editam no painel (admin.html → Produtos) e ficam no Netlify Blobs. Este arquivo só vale enquanto ninguém salvou nada no painel; depois disso, mudar aqui NÃO muda a loja, e ele vira só a reserva que o navegador usa se a API do catálogo falhar. price_cents está em centavos de BRL para evitar erro de ponto flutuante.",
   "currency": "BRL",
   "products": [
     {
@@ -16,6 +16,7 @@
         "height": 3
       },
       "active": false,
+      "service_fee": true,
       "sizes": [
         "P",
         "M",
@@ -69,7 +70,8 @@
         "width": 12,
         "height": 1
       },
-      "active": true
+      "active": true,
+      "service_fee": true
     },
     {
       "id": "adesivo",

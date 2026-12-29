@@ -3,12 +3,13 @@ import { randomUUID } from 'node:crypto';
 import catalogPkg from './lib/catalog.js';
 import shippingPkg from './lib/shipping.js';
 import mercadopagoPkg from './lib/mercadopago.js';
+import { loadCatalog } from './lib/catalog-store.mjs';
 import { createOrder } from './lib/orders-store.mjs';
 import { parseBuyer } from './lib/checkout-input.mjs';
 import { captureError, withErrorReporting } from './lib/sentry.mjs';
 import { posthog, flushPostHog } from './lib/posthog.mjs';
 
-const { priceCartItems, lineItemName } = catalogPkg;
+const { priceCartItems, cartProblem, lineItemName } = catalogPkg;
 const shipping = shippingPkg;
 const mercadopago = mercadopagoPkg;
 
@@ -42,10 +43,10 @@ export default withErrorReporting(async (req) => {
     return json({ error: 'JSON inválido' }, 400);
   }
 
-  const { lineItems, subtotalCents, totalWeightG, errors } = priceCartItems(payload.items);
-  if (errors.length || lineItems.length === 0) {
-    return json({ error: 'Carrinho inválido', details: errors }, 400);
-  }
+  const cart = priceCartItems(payload.items, (await loadCatalog()).products);
+  const problem = cartProblem(cart);
+  if (problem) return json(problem.body, problem.status);
+  const { lineItems, subtotalCents, totalWeightG } = cart;
 
   const rawDestinationCep = payload.shipping && payload.shipping.destinationCep;
   const optionId = payload.shipping && payload.shipping.optionId;
@@ -81,8 +82,17 @@ export default withErrorReporting(async (req) => {
     return json({ error: 'Opção de frete inválida ou expirada' }, 400);
   }
 
-  const orderId = randomUUID();
   const totalCents = subtotalCents + shippingOption.price_cents;
+
+  // O preço pode ter mudado no painel (ou o frete na transportadora) com a página do cliente aberta.
+  // Ninguém vai pro pagamento com um total maior do que o que viu na tela. Página antiga, de antes
+  // desta checagem, não manda o campo e segue como sempre.
+  const expectedTotal = Number(payload.expected_total_cents);
+  if (Number.isFinite(expectedTotal) && expectedTotal > 0 && totalCents > expectedTotal) {
+    return json({ error: 'O valor mudou desde que você abriu a página. Confere e calcula o frete de novo.', code: 'total_changed' }, 409);
+  }
+
+  const orderId = randomUUID();
 
   const order = {
     id: orderId,
@@ -113,6 +123,7 @@ export default withErrorReporting(async (req) => {
     buyer,
     tracking_code: null,
     shipping_status: null,
+    stock_state: null, // lib/stock.mjs: 'taken' quando pago, 'returned' se cancelado
     created_at: new Date().toISOString(),
   };
 

@@ -113,9 +113,9 @@ test('retirada em Porto Alegre sempre aparece por último, grátis e com o conta
   assert.equal(isPickup('me_1'), false);
 });
 
-test('pedido enviado com camiseta ou CD paga R$ 10 de taxa de serviço, uma vez por pedido; retirada não paga', async () => {
-  const camiseta = { id: 'camiseta', price_cents: 7000, weight_g: 200 };
-  const cd = { id: 'cd', price_cents: 3500, weight_g: 100 };
+test('pedido enviado com produto marcado (service_fee) paga R$ 10 de taxa de serviço, uma vez por pedido; retirada não paga', async () => {
+  const camiseta = { id: 'camiseta', price_cents: 7000, weight_g: 200, service_fee: true };
+  const cd = { id: 'cd', price_cents: 3500, weight_g: 100, service_fee: true };
   const params = (items) => ({ originCep: '91910001', destinationCep: '01310100', weightG: 400, items });
   const semTaxa = await quote(params([{ product: { id: 'outro', price_cents: 100, weight_g: 400 }, qty: 1 }]));
   const umaCamiseta = await quote(params([{ product: camiseta, qty: 1 }]));

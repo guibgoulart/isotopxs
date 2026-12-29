@@ -80,6 +80,13 @@ function isPickup(order) {
   return Boolean(order.shipping && order.shipping.pickup);
 }
 
+// Peças pagas que não tinham no estoque (dois clientes pagando a última quase juntos). Só pra banda.
+function shortageText(order) {
+  const short = order.stock_short || [];
+  if (!short.length) return '';
+  return `ATENÇÃO, vendido sem ter em estoque: ${short.map((s) => `${s.qty}x ${s.name}${s.size ? ` (tamanho ${s.size})` : ''}`).join(', ')}`;
+}
+
 function pickupText(order) {
   return (order.shipping && order.shipping.note) || 'Retirada em Porto Alegre, combinada com a banda.';
 }
@@ -198,6 +205,7 @@ export function bandNewOrderEmail(order, base) {
     preheader: `${buyer.name || 'Cliente'}, ${formatBRL(order.total_cents)}`,
     body: `
 <p style="margin:0 0 12px;">Caiu um pedido pago na loja. Bora embalar.</p>
+${shortageText(order) ? `<p style="margin:0 0 12px;font-weight:bold;color:${C.red};">${esc(shortageText(order))}</p>` : ''}
 ${itemsTable(order)}
 <p style="margin:0 0 4px;font-weight:bold;">Cliente</p>
 <p style="margin:0 0 14px;">${esc(buyer.name)}<br>${esc(buyer.email)}${buyer.phone ? `<br>${esc(buyer.phone)}` : ''}</p>
@@ -211,6 +219,7 @@ ${button(adminUrl(order, base), 'Abrir no painel')}`,
   const text = [
     `Novo pedido pago #${id}`,
     '',
+    ...(shortageText(order) ? [shortageText(order), ''] : []),
     itemsText(order),
     '',
     'Cliente:',
@@ -235,6 +244,7 @@ export function bandNewOrderWhatsApp(order, base) {
   return [
     `ISOTOPXS - novo pedido pago #${shortId(order.id)}`,
     items,
+    shortageText(order),
     `Total: ${formatBRL(order.total_cents)}${order.shipping ? ` (${order.shipping.label})` : ''}`,
     a ? `Destino: ${a.city}/${a.state}` : '',
     `Painel: ${adminUrl(order, base)}`,

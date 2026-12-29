@@ -1,5 +1,6 @@
-/* ISOTOPXS — painel de pedidos. JS puro. Fala só com admin-session e admin-orders (Netlify
-   Functions); o cookie de sessão é HttpOnly, então este script nunca vê nem guarda credencial. */
+/* ISOTOPXS — painel da banda: login, abas e pedidos (a aba Produtos fica em admin-products.js). JS
+   puro. Fala só com as functions admin-*; o cookie de sessão é HttpOnly, então este script nunca vê
+   nem guarda credencial. */
 
 const STATUS = {
   pending: 'Aguardando pagamento',
@@ -101,6 +102,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const loginMsg = $('login-msg');
   const logoutBtn = $('logout-btn');
   const configWarn = $('config-warn');
+  const productsView = $('products-view');
+  const tabs = $('admin-tabs');
 
   let orders = [];
   let notificationConfig = null;
@@ -115,17 +118,21 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch {
       data = {};
     }
-    if (res.status === 401 && path === 'admin-orders') {
+    if (res.status === 401 && path !== 'admin-session') {
       showLogin('Sua sessão expirou. Entra de novo.');
       throw new Error('Sessão expirada');
     }
-    if (!res.ok) throw new Error(data.error || `Erro ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(data.error || `Erro ${res.status}`), { status: res.status });
     return data;
   }
+
+  const productsTab = createProductsView({ api, view: productsView });
+  const onProducts = () => window.location.hash.startsWith('#produto');
 
   function showLogin(message) {
     dashView.hidden = true;
     logoutBtn.hidden = true;
+    tabs.hidden = true;
     loginView.hidden = false;
     loginMsg.textContent = message || '';
     loginMsg.className = message ? 'admin-msg admin-msg--error' : 'admin-msg';
@@ -136,6 +143,8 @@ document.addEventListener('DOMContentLoaded', () => {
     loginView.hidden = true;
     dashView.hidden = false;
     logoutBtn.hidden = false;
+    tabs.hidden = false;
+    if (onProducts()) route(); // não espera os pedidos
     await loadOrders();
   }
 
@@ -147,7 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
       notificationConfig = data.notifications || null;
       if (!filter) filter = orders.some((o) => o.status === 'paid') ? 'todo' : 'all';
       renderConfigWarning();
-      route();
+      if (!onProducts()) route(); // na aba Produtos, redesenhar apagaria o que está sendo digitado
     } catch (err) {
       if (err.message !== 'Sessão expirada') {
         orderList.innerHTML = `<p class="admin-empty">Não deu pra carregar os pedidos: ${escapeHtml(err.message)}</p>`;
@@ -203,6 +212,18 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ---------- detalhe ----------
+  function stockNotice(order) {
+    const notes = [];
+    if ((order.stock_short || []).length) {
+      const list = order.stock_short.map((s) => `${Number(s.qty) || 0}× ${escapeHtml(s.name)}${s.size ? ` (tamanho ${escapeHtml(s.size)})` : ''}`).join(', ');
+      notes.push(`<strong>Vendido sem ter em estoque:</strong> ${list}. Alguém pagou a última peça quase junto. Repõe ou combina com o cliente.`);
+    }
+    if (order.stock_error) {
+      notes.push(`<strong>O estoque deste pedido não foi atualizado</strong> (falha ao gravar). Salva o pedido de novo pra tentar outra vez, ou acerta na aba <a href="#produtos">Produtos</a>.`);
+    }
+    return notes.length ? `<div class="admin-notice">${notes.map((n) => `<p>${n}</p>`).join('')}</div>` : '';
+  }
+
   function renderDetail(order, { editOpen = false } = {}) {
     const b = order.buyer || {};
     const s = order.shipping || {};
@@ -239,6 +260,8 @@ document.addEventListener('DOMContentLoaded', () => {
           <p>A trava de envio automático deste pedido ficou presa${order.shipping_claim_at ? ` desde ${escapeHtml(formatDate(order.shipping_claim_at, true))}` : ''} (bug antigo, já corrigido). Não atrapalha o envio manual, dá pra liberar.</p>
           <button type="button" class="admin-link" id="clear-claim-btn">Liberar trava</button>
         </div>` : ''}
+
+      ${stockNotice(order)}
 
       <div class="detail-grid">
         <div class="detail-card">
@@ -329,7 +352,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>`;
 
-    $('back-btn').addEventListener('click', () => { window.location.hash = ''; });
+    $('back-btn').addEventListener('click', () => { window.location.hash = 'pedidos'; });
     $('edit-form').addEventListener('submit', (e) => {
       e.preventDefault();
       saveOrder(order, e.currentTarget);
@@ -370,6 +393,11 @@ document.addEventListener('DOMContentLoaded', () => {
     return '';
   }
 
+  const STOCK_ACTIONS = {
+    take: ' As peças saíram do estoque.',
+    return: ' As peças voltaram pro estoque. Se não voltaram de verdade, acerta na aba Produtos.',
+  };
+
   async function patchOrder(id, body, msgEl) {
     msgEl.className = 'admin-msg';
     msgEl.textContent = 'Salvando...';
@@ -382,7 +410,9 @@ document.addEventListener('DOMContentLoaded', () => {
       orders = orders.map((o) => (o.id === data.order.id ? data.order : o));
       renderDetail(data.order, { editOpen: msgEl.id === 'customer-msg' });
       const newMsg = $(msgEl.id) || $('save-msg');
-      newMsg.textContent = `Salvo.${describeNotifications(data.notifications)}`;
+      // Só fala de estoque se algum item do pedido tem estoque controlado.
+      const stockText = (data.order.stock_taken || []).length ? STOCK_ACTIONS[data.stock_action] || '' : '';
+      newMsg.textContent = `Salvo.${stockText}${describeNotifications(data.notifications)}`;
       if (data.notifications && data.notifications.customer_email === 'failed') newMsg.className = 'admin-msg admin-msg--error';
     } catch (err) {
       msgEl.className = 'admin-msg admin-msg--error';
@@ -402,6 +432,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ---------- navegação (#pedido=<id> abre um pedido; links dos avisos da banda usam isso) ----------
   function route() {
+    tabs.querySelectorAll('a').forEach((a) => {
+      if ((a.hash === '#produtos') === onProducts()) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+    productsView.hidden = !onProducts();
+    if (onProducts()) {
+      listView.hidden = true;
+      detailView.hidden = true;
+      productsTab.show(window.location.hash);
+      return;
+    }
     const match = /^#pedido=([\w-]+)$/.exec(window.location.hash);
     const order = match && orders.find((o) => o.id === match[1]);
     if (order) {

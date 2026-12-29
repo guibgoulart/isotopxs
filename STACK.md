@@ -35,8 +35,12 @@ escolhida) ficam comentados no próprio arquivo (`.env.example`, `assets/js/anal
   - `order-status.mjs` — status do pedido (usado por `checkout-status.html`). Público, então não
     devolve dado pessoal (nome, e-mail, telefone, endereço).
   - `admin-session.mjs` / `admin-orders.mjs` — login e API do painel de pedidos (ver abaixo).
-- **Netlify Blobs** (`@netlify/blobs`) — armazena os pedidos (`lib/orders-store.mjs`). Sem banco de
-  dados externo. Leitura com consistência **strong** (`lib/blob-store.mjs`): a padrão (eventual, via
+  - `catalog.mjs` — catálogo público (só produto à venda, sem quantidade em estoque), 30 s de cache na
+    CDN. `product-image.mjs` serve as fotos enviadas pelo painel.
+  - `admin-products.mjs` / `admin-image.mjs` — produtos, estoque e upload de foto do painel.
+- **Netlify Blobs** (`@netlify/blobs`) — armazena os pedidos (`lib/orders-store.mjs`), o catálogo com
+  estoque (`lib/catalog-store.mjs`) e as fotos de produto. Sem banco de dados externo. **Os dados são
+  os mesmos em produção e nos deploy previews**: mexer no painel de um preview muda a loja de verdade. Leitura com consistência **strong** (`lib/blob-store.mjs`): a padrão (eventual, via
   cache de borda) devolvia versão velha logo depois de uma escrita e travava a claim de envio de
   todo pedido pago — bug real visto em produção, corrigido em 2026-10.
 - **Rate limiting** nativo da Netlify em `shipping-quote` (20/min/IP) e `create-preference`
@@ -45,9 +49,11 @@ escolhida) ficam comentados no próprio arquivo (`.env.example`, `assets/js/anal
 ## Pagamento & frete
 
 - **Mercado Pago (Checkout Pro)** — único meio de pagamento. Preço e frete sempre recalculados no
-  servidor a partir de `data/products.json`, nunca confiando no navegador.
+  servidor a partir do catálogo, nunca confiando no navegador. O navegador manda o total que mostrou
+  (`expected_total_cents`): se o do servidor for maior, o checkout para e a página se atualiza, em vez
+  de cobrar mais do que a pessoa viu.
 - **Frete**: cotação real pelo **Melhor Envio** (`lib/shipping.js`, `MELHOR_ENVIO_TOKEN`) — preço e
-  prazo das etiquetas de verdade, a partir do peso/medidas de `data/products.json` e do
+  prazo das etiquetas de verdade, a partir do peso/medidas de cada produto e do
   `ORIGIN_CEP`. Em produção: Correios (PAC, SEDEX, Mini Envios) + Loggi (Express, Ponto), via `MELHOR_ENVIO_SERVICES`, e o
   prazo mostrado soma `SHIPPING_HANDLING_DAYS` (padrão 2) pra banda postar. Sem token, cai no mock.
   Sempre tem também a opção **Retirada em Porto Alegre** (grátis, combinar com o Deo pelo
@@ -76,6 +82,28 @@ escolhida) ficam comentados no próprio arquivo (`.env.example`, `assets/js/anal
   dá pra usar o rate limit da Netlify, as 2 regras do plano free já estão em uso).
 - A página não carrega PostHog nem Sentry (mostra dado pessoal de cliente).
 
+## Produtos e estoque (painel → Produtos)
+
+- **O que dá pra fazer sem código**: criar, editar, esconder, remover e ordenar produtos; preço, foto,
+  tamanhos, tabela de medidas, peso/medidas do pacote, taxa de serviço (liga/desliga por produto) e
+  estoque por tamanho. A home mostra os dois primeiros produtos disponíveis da lista.
+- **Onde fica**: um documento no Blobs (store `catalog`). Até a primeira edição no painel ele não
+  existe e vale `data/products.json`. **Depois da primeira edição, mudar o `products.json` não muda
+  mais a loja.** O arquivo continua como reserva: se a function `catalog` falhar, o navegador mostra o
+  que está nele, e o servidor confere preço e estoque antes do pagamento de qualquer jeito.
+- **Estoque é opcional por produto.** Sem controle, vende sem limite. Com controle, tamanho em 0
+  aparece riscado e produto todo em 0 aparece como "Esgotado". A quantidade nunca vai pro navegador do
+  cliente. Kit não desconta as peças que o compõem: tem contagem própria.
+- **Baixa**: quando o pedido vira pago (webhook ou painel), uma vez só por pedido. Cancelar devolve.
+  Checkout aberto não reserva: se duas pessoas pagarem a última peça quase juntas, o estoque fica em 0
+  e o segundo pedido aparece com aviso no painel e no alerta da banda. Regras em `lib/stock.mjs`.
+- **Contagem**: contar só peças livres. As de pedidos que já estavam pagos antes de ligar o controle não
+  são descontadas quando saem.
+- **Concorrência**: toda alteração usa escrita condicional do Blobs (ETag), então venda e edição ao
+  mesmo tempo não se atropelam. Por isso o `@netlify/blobs` é 10.0.x; os dois defeitos dessa versão que
+  a gente contorna estão comentados em `lib/catalog-store.mjs`. Trocar a versão só com
+  `test/catalog-store.test.mjs` passando.
+
 ## Avisos (e-mail e WhatsApp)
 
 - **Cliente** (via [Resend](https://resend.com), `lib/email.mjs`): "pedido confirmado" quando o
@@ -98,7 +126,7 @@ escolhida) ficam comentados no próprio arquivo (`.env.example`, `assets/js/anal
 
 ## Dados
 
-- `data/products.json` — catálogo (fonte de verdade também pro backend), com produtos e preços reais
+- `data/products.json` — semente do catálogo (ver "Produtos e estoque"), com produtos e preços reais
   desde 2026-10-13. Desde 2026-12-28 só o CD à venda (camiseta sem estoque; adesivo, pôster e kit
   também com `active: false`); `image`/`image_fit` dão a foto do card na loja. A camiseta tem `sizes`
   (P, M, G — obrigatório no carrinho e validado no servidor) e `size_chart` (tabela de medidas
@@ -135,7 +163,7 @@ escolhida) ficam comentados no próprio arquivo (`.env.example`, `assets/js/anal
 
 ## Testes
 
-- `node --test` (`npm test`) — 77 testes cobrindo precificação, pedidos, claims, webhook, frete, CEP,
+- `node --test` (`npm test`) — cobre catálogo, estoque, precificação, pedidos, claims, webhook, frete, CEP,
   dados de entrega, sessão/login do painel, edição de pedido e avisos (e-mail/WhatsApp com `fetch`
   falso — nenhum teste bate em API de verdade) (`test/*.test.mjs`). Sem CI configurado ainda — roda
   só localmente/manual antes de deploy.

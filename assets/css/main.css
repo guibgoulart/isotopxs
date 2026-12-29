@@ -981,6 +981,8 @@ th{ text-transform:uppercase; font-family: var(--f-body); font-weight:700; font-
 .qty-btn:hover{ border-color: var(--red); color: var(--red); }
 .qty-num{ min-width:18px; text-align:center; }
 .cart-row__price{ font-size:15px; }
+.cart-row--out .cart-row__name{ text-decoration:line-through; opacity:.5; }
+.cart-row__out{ font-family: var(--f-label); font-size:16px; letter-spacing:1px; text-transform:uppercase; color: var(--red-dk); grid-column: span 2; text-align:right; }
 .cart-row__remove{ background:none; border:none; font-size:20px; cursor:pointer; opacity:.5; line-height:1; }
 .cart-row__remove:hover{ opacity:1; color: var(--red); }
 
@@ -1006,6 +1008,10 @@ th{ text-transform:uppercase; font-family: var(--f-body); font-weight:700; font-
 .size-chip:hover span{ border-color: var(--white); }
 .size-chip input:checked + span{ background: var(--white); color: var(--black); border-color: var(--white); }
 .size-chip input:focus-visible + span{ outline:2px solid var(--red); outline-offset:3px; }
+.size-chip--out{ cursor:not-allowed; }
+.size-chip--out span{ opacity:.35; text-decoration:line-through; }
+.size-chip--out:hover span{ border-color: rgba(244,241,234,.35); }
+.sold-out{ margin:14px 0 0; font-family: var(--f-label); font-size:20px; letter-spacing:1.5px; text-transform:uppercase; opacity:.6; }
 .size-chart-link{
   margin-top:10px; padding:0; background:none; border:0; color:inherit; cursor:pointer;
   font-family: var(--f-body); font-size:13px; text-decoration:underline; text-underline-offset:3px; opacity:.85;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { customerConfirmationEmail, bandNewOrderEmail, pickupWhatsAppUrl } from '../netlify/functions/lib/notify-templates.mjs';
+import { customerConfirmationEmail, bandNewOrderEmail, bandNewOrderWhatsApp, pickupWhatsAppUrl } from '../netlify/functions/lib/notify-templates.mjs';
 
 const pickupOrder = {
   id: 'abcdef12-0000-0000-0000-000000000000',
@@ -34,4 +34,15 @@ test('mensagem pronta do WhatsApp da retirada leva pedido, itens com tamanho e p
   assert.match(text, /pedido #ABCDEF12/);
   assert.match(text, /1× Camiseta ISOTOPXS \(tamanho M\)/);
   assert.equal(pickupWhatsAppUrl({ ...pickupOrder, shipping: { pickup: true } }), null);
+});
+
+test('peça vendida sem ter em estoque: a banda é avisada, o cliente não vê nada', () => {
+  const order = { ...pickupOrder, stock_short: [{ id: 'camiseta', name: 'Camiseta <b>', size: 'M', qty: 2 }] };
+  const base = 'https://isotopxs.com.br';
+  const band = bandNewOrderEmail(order, base);
+  assert.match(band.text, /sem ter em estoque: 2x Camiseta <b> \(tamanho M\)/);
+  assert.match(band.html, /sem ter em estoque: 2x Camiseta &lt;b&gt;/);
+  assert.match(bandNewOrderWhatsApp(order, base), /sem ter em estoque/);
+  assert.doesNotMatch(customerConfirmationEmail(order, base).text, /estoque/);
+  assert.doesNotMatch(bandNewOrderEmail(pickupOrder, base).text, /estoque/, 'pedido normal não muda');
 });

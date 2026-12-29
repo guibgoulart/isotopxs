@@ -18,15 +18,17 @@ isotopxs-site/
 ├─ shows.html            → contato de booking + histórico de shows
 ├─ loja.html             → vitrine + carrinho + checkout
 ├─ checkout-status.html  → página de retorno do pagamento
-├─ admin.html            → painel de pedidos da banda (senha)
-├─ data/products.json    → catálogo da loja (nome, preço, peso)
+├─ admin.html            → painel da banda: pedidos, produtos e estoque (senha)
+├─ data/products.json    → catálogo inicial da loja (depois quem manda é o painel)
 ├─ netlify/functions/    → backend da loja (pagamento, frete, pedidos)
 ├─ assets/
 │  ├─ css/main.css       → todo o visual
 │  ├─ js/main.js         → nav ao rolar, scroll-reveal, contadores, tabs, toggle de áudio
 │  ├─ js/loja.js         → carrinho, cotação de frete, checkout
 │  ├─ js/cart-widget.js  → carrinho no topo de todas as páginas
-│  ├─ js/admin.js        → painel de pedidos
+│  ├─ js/admin.js        → painel: login, abas e pedidos
+│  ├─ js/admin-products.js → painel: produtos e estoque
+│  ├─ js/home-merch.js   → produtos em destaque na home
 │  ├─ js/analytics.js    → PostHog
 │  └─ img/               → logo, fotos da banda e do público
 └─ test/                 → suíte de testes da loja (node --test)
@@ -34,14 +36,15 @@ isotopxs-site/
 
 ## a loja
 
-`loja.html` monta o carrinho em JS puro a partir de `data/products.json`. Pagamento e frete passam
-pelas Netlify Functions:
+`loja.html` monta o carrinho em JS puro a partir do catálogo editado no painel. Pagamento e frete
+passam pelas Netlify Functions:
 
+- `catalog` / `product-image` — produtos à venda e fotos.
 - `shipping-quote` — cotação de frete.
 - `create-preference` — revalida carrinho e frete no servidor, cria a cobrança no Mercado Pago.
 - `mp-webhook` — confirma pagamento, manda confirmação pro cliente e alerta pra banda.
 - `order-status` — status do pedido pra página de retorno.
-- `admin-session` / `admin-orders` — login e API do painel de pedidos.
+- `admin-session` / `admin-orders` / `admin-products` / `admin-image` — login e API do painel.
 
 Pagamento via Mercado Pago (Checkout Pro), frete cotado no Melhor Envio (Correios; etiqueta comprada
 lá e envio manual). E-mails pelo Resend, alerta da banda no WhatsApp pela CallMeBot.
@@ -50,7 +53,8 @@ lá e envio manual). E-mails pelo Resend, alerta da banda no WhatsApp pela CallM
 
 `admin.html` (fora do menu) — a banda entra com a senha compartilhada e vê todos os pedidos, o que
 falta enviar, endereço pra etiqueta, e marca como enviado com o código de rastreio (o cliente
-recebe e-mail na hora). Configuração e detalhes em [STACK.md](STACK.md).
+recebe e-mail na hora). Na aba Produtos, cria, edita e remove produtos, troca foto, preço e tamanhos, e
+controla o estoque (o cliente só vê "Esgotado", nunca a quantidade). Configuração e detalhes em [STACK.md](STACK.md).
 
 ## analytics & observabilidade
 

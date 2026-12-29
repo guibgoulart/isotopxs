@@ -3,6 +3,7 @@ import mercadopagoPkg from './lib/mercadopago.js';
 import shippingPkg from './lib/shipping.js';
 import { getOrder, updateOrder, claimShipmentCreation, claimPaidNotification } from './lib/orders-store.mjs';
 import { notifyOrderPaid } from './lib/notify.mjs';
+import { settleOrderStock } from './lib/stock.mjs';
 import { captureError, withErrorReporting } from './lib/sentry.mjs';
 import { posthog, flushPostHog } from './lib/posthog.mjs';
 
@@ -107,6 +108,10 @@ export default withErrorReporting(async (req) => {
     payment_status: payment.status,
     payment_id: String(payment.id),
   });
+
+  // Antes dos avisos, pro alerta da banda já dizer se a peça vendida estava em falta. Só desconta uma
+  // vez por pedido e nunca lança (ver lib/stock.mjs).
+  updated = (await settleOrderStock(order, updated)).order;
 
   // Use buyer email as distinct ID when available so events link to the person
   // identified during checkout; fall back to orderId for anonymous orders.

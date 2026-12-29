@@ -3,7 +3,7 @@
 // antiga. Isso quebrava o lock otimista de orders-store (toda claim de envio ficava presa). Strong lê
 // direto da origem. Fallback pra eventual só se o ambiente não expuser a URL sem cache (não deveria
 // acontecer em Functions nem no `netlify dev`) — melhor degradar do que derrubar o checkout inteiro.
-import { getStore } from '@netlify/blobs';
+import { getDeployStore as getStore } from '@netlify/blobs';
 
 let strongUnavailable = false;
 
